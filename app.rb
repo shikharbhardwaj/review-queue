@@ -751,6 +751,31 @@ class ReviewQueue < Roda
         r.redirect "/sessions"
       end
 
+      # Only the boxes whose pull request has merged. Which those are is asked
+      # here, with the person's own token, which the worker does not have.
+      r.post "teardown-merged" do
+        check_csrf!
+        box = DB.row("SELECT * FROM bayboxes WHERE login = $1", [current_login])
+        if box.nil?
+          flash!("sessions_error", "no baybox registered")
+        else
+          begin
+            names = Wipe.merged(current_login, Runner.box_list(box).map(&:first), GitHubClient.new(current_token))
+            if names.empty?
+              flash!("sessions_notice", "None of your boxes is for a pull request that has merged.")
+            else
+              Wipe.request(current_login, merged: names)
+              flash!("sessions_notice", "Tearing down #{names.size == 1 ? "the one box" : "#{names.size} boxes"} " \
+                                        "whose pull #{names.size == 1 ? "request has" : "requests have"} merged, one at a time. " \
+                                        "This page shows how far it has got.")
+            end
+          rescue StandardError => e
+            flash!("sessions_error", "could not ask GitHub which pull requests have merged: #{e.message[0, 300]}")
+          end
+        end
+        r.redirect "/sessions"
+      end
+
       # A follow-up question in the box that already ran the review.
       r.post "ask" do
         check_csrf!
@@ -1267,6 +1292,7 @@ class ReviewQueue < Roda
                                   notice: session.delete("sessions_notice"),
                                   csrf_teardown: csrf_tag("/sessions/teardown"),
                                   csrf_teardown_all: csrf_tag("/sessions/teardown-all"),
+                                  csrf_teardown_merged: csrf_tag("/sessions/teardown-merged"),
                                   csrf_cancel: csrf_tag("/sessions/cancel"),
                                   csrf_ask: csrf_tag("/sessions/ask"),
                                   csrf_publish: csrf_tag("/sessions/publish"),

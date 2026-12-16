@@ -163,6 +163,9 @@
 <%
   wiping = wipe && wipe[:running]
   wipe_confirm = JSON.generate("Tear down all #{boxes.size} boxes? Their disks are freed, and a review still running in one stops.")
+  # Only a box started from here says which pull request it is for.
+  can_merged = !wiping && boxes.any? { |name, *| jobs.any? { |j| j["box_name"] == name } }
+  merged_confirm = JSON.generate("Tear down every box whose pull request has merged? Their disks are freed.")
 %>
 <div class="bar">
   <div style="display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15px; letter-spacing: -0.01em;">
@@ -173,7 +176,14 @@
   <%# Also by the box list, but that is at the foot of a long page. %>
   <% if wiping %>
     <a class="mono" href="#wipe" style="font-size: 11px;">tearing down your boxes…</a>
-  <% elsif boxes.size > 1 %>
+  <% end %>
+  <% if can_merged %>
+    <form method="post" action="/sessions/teardown-merged" style="margin: 0;" onsubmit="return confirm(<%= merged_confirm %>);">
+      <%== csrf_teardown_merged %>
+      <button class="mini" type="submit" title="bay down --force, for every box whose pull request has merged">Tear down merged</button>
+    </form>
+  <% end %>
+  <% if !wiping && boxes.size > 1 %>
     <form method="post" action="/sessions/teardown-all" style="margin: 0;" onsubmit="return confirm(<%= wipe_confirm %>);">
       <%== csrf_teardown_all %>
       <button class="mini" type="submit" title="bay down --force, for every box">Tear down all <%= boxes.size %> boxes</button>
@@ -417,6 +427,12 @@
   <div style="display: flex; align-items: baseline; gap: 12px;">
     <h2>Boxes on your baybox<%= boxes.empty? ? "" : " (#{boxes.size})" %></h2>
     <div style="flex: 1;"></div>
+    <% if can_merged %>
+      <form method="post" action="/sessions/teardown-merged" style="margin: 0;" onsubmit="return confirm(<%= merged_confirm %>);">
+        <%== csrf_teardown_merged %>
+        <button class="mini" type="submit" title="bay down --force, for every box whose pull request has merged">Tear down merged</button>
+      </form>
+    <% end %>
     <% if boxes.size > 1 && !wiping %>
       <form method="post" action="/sessions/teardown-all" style="margin: 0;" onsubmit="return confirm(<%= wipe_confirm %>);">
         <%== csrf_teardown_all %>
@@ -430,7 +446,7 @@
   <% if wiping %>
     <div class="mono" id="wipe" style="padding: 10px 14px; border-radius: 8px; font-size: 12px; margin-bottom: 14px;
          background: var(--chip-blue-bg); border: 1px solid var(--chip-blue-br); color: var(--chip-blue-fg);">
-      Tearing down all your boxes, one at a time<%= wipe[:left] ? ": #{wipe[:done]} gone, #{wipe[:left]} to go" : "" %>.
+      Tearing down <%= wipe[:merged] ? "your boxes whose pull requests have merged" : "all your boxes" %>, one at a time<%= wipe[:left] ? ": #{wipe[:done]} gone, #{wipe[:left]} to go" : "" %>.
     </div>
     <script>
     // Until it is over: reload to show how far it has got, unless something

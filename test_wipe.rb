@@ -175,6 +175,96 @@ check("no button for a single box: its own is right there", (get("/sessions"); l
 post "/sessions/teardown-all", {}
 check("refused without the form's token", Wipe.status("furkansahin")[:running], false)
 
+puts "-- only the boxes whose pull request has merged --"
+DB.exec("DELETE FROM review_jobs")
+def job_for(login, baybox, box, repo, n, kind: "review", pr_url: nil)
+  DB.exec(<<~SQL, [login, baybox["id"], repo, n, box, kind, pr_url])
+    INSERT INTO review_jobs (login, baybox_id, repo, pr_number, box_name, kind, pr_url, state)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, 'done')
+  SQL
+end
+job_for("furkansahin", mine, "rq-ubicloud-ubicloud-1", "ubicloud/ubicloud", 1)
+job_for("furkansahin", mine, "rq-ubicloud-ubicloud-2", "ubicloud/ubicloud", 2)
+job_for("furkansahin", mine, "rq-ubicloud-ubicloud-issue-5", "ubicloud/ubicloud", 5, kind: "work",
+        pr_url: "https://github.com/ubicloud/ubicloud/pull/50")
+job_for("furkansahin", mine, "rq-ubicloud-ubicloud-issue-6", "ubicloud/ubicloud", 6, kind: "work")
+job_for("furkansahin", mine, "rq-ubicloud-gone-3", "ubicloud/gone", 3)
+job_for("mohi-kalantari", theirs, "rq-ubicloud-ubicloud-4", "ubicloud/ubicloud", 4)
+
+# Answers GraphQL the way GitHub does: data per alias, and an error, not a
+# failure, for a repository that is no longer there.
+class FakeGitHub
+  attr_reader :asked
+  attr_accessor :merged, :down
+
+  def initialize(merged) = @merged = merged
+
+  def post(_path, body)
+    raise "GitHub 502 on /graphql" if @down
+    @asked = body[:variables]
+    data = body[:variables].keys.grep(/\Ao/).to_h do |o|
+      i = o[1..]
+      repo = "#{body[:variables]["o#{i}"]}/#{body[:variables]["r#{i}"]}"
+      ["p#{i}", repo == "ubicloud/gone" ? nil : {"pullRequest" => {"merged" => @merged.include?(body[:variables]["n#{i}"])}}]
+    end
+    {"data" => data, "errors" => [{"message" => "Could not resolve to a Repository with the name 'ubicloud/gone'."}]}
+  end
+end
+gh = FakeGitHub.new([1, 50, 6])
+listed = %w[rq-ubicloud-ubicloud-1 rq-ubicloud-ubicloud-2 rq-ubicloud-ubicloud-issue-5 rq-ubicloud-ubicloud-issue-6
+            rq-ubicloud-gone-3 rq-ubicloud-ubicloud-4 rq-not-from-here]
+check("a review's pull request, and the one opened from an issue", Wipe.merged("furkansahin", listed, gh),
+      %w[rq-ubicloud-ubicloud-1 rq-ubicloud-ubicloud-issue-5])
+check("asked about: never work with no pull request, nor someone else's",
+      gh.asked.keys.grep(/\An/).map { |k| gh.asked[k] }.sort, [1, 2, 3, 50])
+check("a box no longer listed is not asked about", Wipe.merged("furkansahin", %w[rq-ubicloud-ubicloud-2], gh), [])
+check("nothing to ask, nothing asked", Wipe.merged("furkansahin", %w[rq-not-from-here], FakeGitHub.new(nil)), [])
+
+fake.boxes["furkansahin"] = %w[rq-ubicloud-ubicloud-1 rq-ubicloud-ubicloud-2 rq-ubicloud-ubicloud-issue-5]
+fake.torn.clear
+Wipe.request("furkansahin", merged: %w[rq-ubicloud-ubicloud-1 rq-ubicloud-ubicloud-issue-5])
+check("the page says which kind", Wipe.status("furkansahin").values_at(:running, :merged, :left), [true, true, 2])
+3.times { Wipe.tick(runner: fake) }
+check("only those go", fake.boxes["furkansahin"], %w[rq-ubicloud-ubicloud-2])
+check("and it says which went", Wipe.status("furkansahin").values_at(:running, :note),
+      [false, "Tore down all 2 boxes whose pull requests have merged."])
+Wipe.request("furkansahin")
+check("tearing down all is all again", Wipe.status("furkansahin")[:merged], false)
+DB.exec("UPDATE bayboxes SET wipe_requested_at = NULL")
+
+puts "-- the merged button, through the page --"
+LISTED.replace([%w[rq-ubicloud-ubicloud-1 review/pr-1 box], %w[rq-ubicloud-ubicloud-2 review/pr-2 box]])
+$gh = FakeGitHub.new([2])
+GitHubClient.class_eval { define_method(:post) { |path, body| $gh.post(path, body) } }
+get "/sessions"
+page = last_response.body
+check("a button, at the top and by the box list", page.scan(">Tear down merged</button>").size, 2)
+check("which asks first", page.include?("Tear down every box whose pull request has merged?"), true)
+tok = page[%r{action="/sessions/teardown-merged"[^>]*>\s*<input type="hidden" name="_csrf" value="([^"]+)"}m, 1]
+post "/sessions/teardown-merged", {"_csrf" => tok}
+check("only the merged one is asked for", DB.row("SELECT wipe_todo FROM bayboxes WHERE login = 'furkansahin'")["wipe_todo"],
+      "rq-ubicloud-ubicloud-2")
+get "/sessions"
+page = last_response.body
+check("and the page says so", [page.include?("Tearing down the one box whose pull request has merged"),
+                               page.include?("Tearing down your boxes whose pull requests have merged, one at a time")], [true, true])
+check("no button while it runs", page.include?(">Tear down merged</button>"), false)
+DB.exec("UPDATE bayboxes SET wipe_requested_at = NULL, wipe_todo = NULL")
+$gh = FakeGitHub.new([])
+post "/sessions/teardown-merged", {"_csrf" => tok}
+check("none merged: nothing asked, and said",
+      [Wipe.status("furkansahin")[:running], (get("/sessions"); last_response.body.include?("None of your boxes is for a pull request that has merged."))],
+      [false, true])
+$gh.down = true
+post "/sessions/teardown-merged", {"_csrf" => tok}
+check("GitHub down: nothing asked, and said",
+      [Wipe.status("furkansahin")[:running], (get("/sessions"); last_response.body.include?("could not ask GitHub which pull requests have merged: GitHub 502 on /graphql"))],
+      [false, true])
+DB.exec("DELETE FROM review_jobs")
+check("no button when no box is from here", (get("/sessions"); last_response.body.include?(">Tear down merged</button>")), false)
+post "/sessions/teardown-merged", {}
+check("refused without the form's token", Wipe.status("furkansahin")[:running], false)
+
 puts "-- forgetting the torn-down list --"
 DB.exec("ALTER TABLE voice_examples DROP CONSTRAINT IF EXISTS voice_examples_job_id_fkey")
 DB.exec("ALTER TABLE voice_examples ADD CONSTRAINT voice_examples_job_id_fkey " \
