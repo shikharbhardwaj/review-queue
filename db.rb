@@ -354,6 +354,8 @@ module DB
     ALTER TABLE bayboxes ADD COLUMN IF NOT EXISTS wipe_done              integer NOT NULL DEFAULT 0;
     ALTER TABLE bayboxes ADD COLUMN IF NOT EXISTS wipe_failed            text;
     ALTER TABLE bayboxes ADD COLUMN IF NOT EXISTS wipe_note              text;
+    -- Only the boxes whose pull request has merged, listed when it was asked for.
+    ALTER TABLE bayboxes ADD COLUMN IF NOT EXISTS wipe_merged            boolean NOT NULL DEFAULT false;
 
     -- How each person writes review comments, from what they post: a drafted
     -- comment and what they posted instead (rewritten), unchanged (kept), not
