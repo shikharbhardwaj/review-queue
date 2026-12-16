@@ -225,7 +225,16 @@
   .row:hover { background: var(--row-hover) !important; }
   .pill { font: 500 11px 'IBM Plex Mono', monospace; padding: 3px 7px; border-radius: 4px; white-space: nowrap; }
   .chip { font-size: 10px; font-family: 'IBM Plex Mono', monospace; padding: 2px 6px; border-radius: 3px; border: 1px solid; }
+  .tline { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The title column is the only one that gives way, and on a narrow window
+     the repository and number beside it left a few letters of the title. The
+     title gets the whole width and two lines; the number goes under it. */
+  @media (max-width: 1200px) {
+    .tline { flex-wrap: wrap; row-gap: 2px; }
+    .tline .title { flex-basis: 100%; white-space: normal; display: -webkit-box;
+                    -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+  }
   .sub { font-size: 11px; color: var(--muted-3); font-family: 'IBM Plex Mono', monospace; margin-top: 2px; }
   /* padding-right is the gutter: without it a full-width cell runs straight
      into the next column and reads as one word ("pushreview"). min-width and
@@ -423,8 +432,8 @@
           <span class="pill" style="background: <%= r[:state_bg] %>; color: <%= r[:state_color] %>;"><%= r[:state] %></span>
         </div>
         <div style="min-width: 0; padding-right: 24px;">
-          <div style="display: flex; align-items: baseline; gap: 8px; min-width: 0;">
-            <a class="title" href="<%= r[:url] %>" target="_blank" rel="noreferrer"><%= r[:title] %></a>
+          <div class="tline">
+            <a class="title" href="<%= r[:url] %>" target="_blank" rel="noreferrer" title="<%= r[:title] %>"><%= r[:title] %></a>
             <span class="mono" style="font-size: 11px; color: var(--muted-3); flex: none;"><%= r[:ref] %></span>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap;">
@@ -494,8 +503,8 @@
           <span class="pill" style="background: <%= r[:state_bg] %>; color: <%= r[:state_color] %>;"><%= r[:state] %></span>
         </div>
         <div style="min-width: 0; padding-right: 24px;">
-          <div style="display: flex; align-items: baseline; gap: 8px;">
-            <a class="title" href="<%= r[:url] %>" target="_blank" rel="noreferrer"><%= r[:title] %></a>
+          <div class="tline">
+            <a class="title" href="<%= r[:url] %>" target="_blank" rel="noreferrer" title="<%= r[:title] %>"><%= r[:title] %></a>
             <span class="mono" style="font-size: 11px; color: var(--muted-3); flex: none;"><%= r[:ref] %></span>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap;">
@@ -532,8 +541,8 @@
         <span class="pill" style="background: <%= r[:state_bg] %>; color: <%= r[:state_color] %>;"><%= r[:state] %></span>
       </div>
       <div style="min-width: 0; padding-right: 24px;">
-        <div style="display: flex; align-items: baseline; gap: 8px;">
-          <a class="title" href="<%= r[:url] %>" target="_blank" rel="noreferrer"><%= r[:title] %></a>
+        <div class="tline">
+          <a class="title" href="<%= r[:url] %>" target="_blank" rel="noreferrer" title="<%= r[:title] %>"><%= r[:title] %></a>
           <span class="mono" style="font-size: 11px; color: var(--muted-3); flex: none;"><%= r[:ref] %></span>
         </div>
         <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap;">

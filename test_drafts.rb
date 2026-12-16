@@ -52,6 +52,8 @@ check("nor counts one", badge("All"), "2/3")
 check("the tab title counts what is to go", last_response.body[%r{<title>([^<]+)</title>}, 1], "(2) Leeghwater")
 check("and so does the bar", last_response.body.include?(">2 to go</span>"), true)
 check("the drop: two waiting of three", last_response.body.include?('href="/favicon.svg?fill=67"'), true)
+check("a title cut short on a narrow window reads in full on hover",
+      last_response.body.include?('rel="noreferrer" title="PR 1">PR 1</a>'), true)
 get "/?tab=mine"
 check("your own drafts leave My PRs too", listed, [5])
 check("and its count", badge("My PRs"), "1/1")
